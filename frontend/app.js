@@ -107,7 +107,7 @@ function renderAnalysis(data) {
   currentSubmissionId = data.submission_id || null;
 
   const section = $("resultSection");
-  if (section) section.hidden = false;
+  if (section) section.classList.remove("hidden");
 
   setText("metaLine", data.checked_at
     ? `Checked at: ${data.checked_at}`
@@ -133,9 +133,9 @@ function renderAnalysis(data) {
           `${alert.code || "Alert"}: ${alert.detail || ""}`
         );
       });
-      critical.hidden = false;
+      critical.classList.remove("hidden");
     } else {
-      critical.hidden = true;
+      critical.classList.add("hidden");
     }
   }
 
