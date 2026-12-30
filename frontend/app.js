@@ -20,7 +20,7 @@ const translations = {
     result: "Analysis result",
     feedback: "Help improve this tool",
     outcome: "Your feedback",
-    confidence: $("fbConfidence")?.value || "medium",
+    confidence: "Confidence",
     notes: "Additional notes",
     send: "Submit feedback",
     moderator: "Moderator review",
@@ -231,7 +231,7 @@ $("feedbackForm")?.addEventListener("submit", async event => {
   const payload = {
     submission_id: currentSubmissionId,
     outcome: $("fbOutcome")?.value || "",
-    confidence: Number($("fbConfidence")?.value || 3),
+    confidence: $("fbConfidence")?.value || "medium",
     notes: $("fbNotes")?.value.trim() || ""
   };
 
