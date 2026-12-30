@@ -17,15 +17,6 @@ NEGATION_PREFIX_RE = re.compile(
 CRITICAL_CREDENTIAL_RE = re.compile(
     r"(?:\b(?:otp|one[\s-]?time password|upi pin|cvv|mpin|netbanking password|bank password|atm pin|aadhaar|aadhar)\b|ओटीपी|आधार(?:\s*नंबर)?|बैंक\s*ओटीपी)",
     re.IGNORECASE
-)
-REQUEST_VERB_RE = re.compile(
-    r"(?:\b(?:share|send|enter|provide|give|verify|bhejo|do|dijiye|bataye|submit|forward)\b|साझा(?:\s*करें|\s*करो)?|भेजें|भेजो|दें|दीजिए|बताएं|बताइए|जमा\s*करें|शेयर\s*करें|भरें)",
-    re.IGNORECASE
-)
-ADVANCE_FEE_RE = re.compile(
-    r"(?:\b(?:registration\s+fees?|security\s+deposit|refundable\s+deposit|training\s+fee|laptop\s+courier|form\s+fees?|fees?\s+dena|paise\s+bhejo|advance\s+payment|processing\s+fee|interview\s+fee)\b|रजिस्ट्रेशन\s*फीस|रजिस्ट्रेशन\s*शुल्क|पंजीकरण\s*शुल्क|सिक्योरिटी\s*डिपॉजिट|ट्रेनिंग\s*फीस|फॉर्म\s*फीस|अग्रिम\s*भुगतान|पैसे\s*भेजें|पैसे\s*जमा\s*करें|फीस\s*जमा\s*करें)",
-    re.IGNORECASE
-)
 
 REQUEST_VERB_RE = re.compile(r"\b(share|send|enter|provide|give|verify|bhejo|do|dijiye|bataye|submit|forward)\b", re.IGNORECASE)
 ADVANCE_FEE_RE = re.compile(r"(registration fee|security deposit|refundable deposit|training fee|laptop courier|form fees?|fees? dena|paise bhejo|advance payment|processing fee|interview fee)", re.IGNORECASE)
