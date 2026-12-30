@@ -20,7 +20,7 @@ const translations = {
     result: "Analysis result",
     feedback: "Help improve this tool",
     outcome: "Your feedback",
-    confidence: "Confidence",
+    confidence: $("fbConfidence")?.value || "medium",
     notes: "Additional notes",
     send: "Submit feedback",
     moderator: "Moderator review",
