@@ -155,6 +155,7 @@ function renderAnalysis(data) {
   section?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+
 async function postJSON(url, payload, headers = {}) {
   const response = await fetch(url, {
     method: "POST",
@@ -168,11 +169,27 @@ async function postJSON(url, payload, headers = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.detail || data.message || `Request failed (${response.status})`);
+    let message = `Request failed (${response.status})`;
+
+    if (Array.isArray(data.detail)) {
+      message = data.detail.map(error => {
+        const field = Array.isArray(error.loc)
+          ? error.loc.join(".")
+          : "input";
+        return `${field}: ${error.msg || "Invalid value"}`;
+      }).join("; ");
+    } else if (typeof data.detail === "string") {
+      message = data.detail;
+    } else if (typeof data.message === "string") {
+      message = data.message;
+    }
+
+    throw new Error(message);
   }
 
   return data;
 }
+
 
 async function analyzeOffer(payload) {
   const button = $("analyzeBtn");
