@@ -513,3 +513,58 @@ $("lang")?.addEventListener("change", updateLanguage);
 updateLanguage();
 
 console.log("Naukri Suraksha AI frontend initialized.");
+ueue.",
+      true
+    );
+
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+
+/* Language switching */
+function updateLanguage() {
+  const language = $("lang")?.value || "en";
+  const t = translations[language] || translations.en;
+
+  const ids = {
+    t_title: "title",
+    t_tagline: "tagline",
+    t_check_heading: "heading",
+    t_url_label: "url",
+    t_email_label: "email",
+    t_text_label: "job",
+    t_consent: "consent",
+    analyzeBtn: "analyze",
+    retryBtn: "retry",
+    t_result_heading: "result",
+    t_fb_h: "feedback",
+    t_outcome_l: "outcome",
+    t_conf_l: "confidence",
+    t_notes_l: "notes",
+    fbBtn: "send",
+    t_mod_h: "moderator",
+    t_mod_key_l: "key",
+    loadQueueBtn: "queue"
+  };
+
+  Object.entries(ids).forEach(([id, key]) => {
+    const el = $(id);
+    if (!el) return;
+
+    if (
+      el.tagName === "INPUT" ||
+      el.tagName === "TEXTAREA"
+    ) {
+      return;
+    }
+
+    el.textContent = t[key];
+  });
+}
+
+$("lang")?.addEventListener("change", updateLanguage);
+
+updateLanguage();
+
+console.log("Naukri Suraksha AI frontend initialized.");
