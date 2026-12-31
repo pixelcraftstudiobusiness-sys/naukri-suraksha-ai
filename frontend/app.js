@@ -1,21 +1,24 @@
 
 "use strict";
 
-/* ==========================================
-   NAUKRI SURAKSHA AI — FRONTEND v3
-   Bilingual results + Critical alert improvements
-   Existing FastAPI API compatibility preserved
-========================================== */
+/* =========================================================
+   NAUKRI SURAKSHA AI — FRONTEND v4
+   Bilingual UI | Safer rendering | Better warnings
+   Existing FastAPI endpoints and payload structure preserved
+========================================================= */
 
 const $ = (id) => document.getElementById(id);
 
-let lastPayload = null;
-let lastAnalysisData = null;
-let currentSubmissionId = null;
-let isAnalyzing = false;
-let isSubmittingFeedback = false;
+const state = {
+  lastPayload: null,
+  lastAnalysis: null,
+  submissionId: null,
+  analyzing: false,
+  submittingFeedback: false,
+  loadingQueue: false
+};
 
-const translations = {
+const I18N = {
   en: {
     title: "Naukri Suraksha AI",
     tagline: "Understand job-offer risks before you trust them.",
@@ -44,32 +47,50 @@ const translations = {
     high: "High",
     medium: "Medium",
     low: "Low",
-    alerts: "Critical alerts",
+    alerts: "Critical security alerts",
     warnings: "Warnings",
-    positives: "Positives",
+    positives: "Technical signals",
     truthMap: "Offer Truth Map",
-    manual: "Manual checks",
-    actions: "Next actions",
+    manual: "Manual verification checks",
+    actions: "Recommended next actions",
     noInfo: "No information available.",
     noWarnings: "No warning signals returned.",
     noExplanation: "No explanation available.",
-    disclaimer: "Uncalibrated heuristic score, not a calibrated probability of fraud.",
+    disclaimer: "This is an uncalibrated heuristic score, not a probability of fraud.",
     riskCritical: "Critical risk signals detected. Stop and independently verify this offer.",
     riskHigh: "Several warning signals detected. Verify the employer and recruiter independently.",
     riskMedium: "Some caution signals detected. Complete manual checks before proceeding.",
     riskLow: "Few automated warning signals detected. This does not prove the offer is genuine.",
     riskUnknown: "The offer could not be fully verified. Complete the manual checks.",
-    alertCredential: "The message appears to request OTP, PIN, CVV or banking credentials. Never share these details.",
-    alertFee: "An upfront payment or registration fee request was detected.",
-    warningDomain: "Recruiter email domain differs from the company website domain.",
-    warningFallback: "Critical security warning detected.",
+    alertCredential: "The message appears to request an OTP, PIN, CVV or banking credentials. Never share these details.",
+    alertFee: "An upfront payment or registration fee request was detected. Do not pay before independent verification.",
+    warningDomain: "The recruiter email domain differs from the company website domain.",
+    warningCredential: "A request for OTP, PIN, CVV or banking credentials was detected.",
+    warningFee: "An advance payment or registration fee request was detected.",
+    warningFallback: "A security warning was detected.",
+    statusVerified: "Verified",
+    statusUnverified: "Unverified",
+    statusUnavailable: "Unavailable",
+    statusMismatch: "Mismatch",
+    testDomain: "example.com is a reserved example domain. It does not establish the identity or legitimacy of a real company.",
     retryError: "There is no previous request to retry.",
     consentError: "Please accept the consent checkbox before analysis.",
     inputError: "Please enter job details, a company website, or recruiter email.",
     feedbackWait: "Submitting feedback for human review...",
     feedbackSuccess: "Thank you. Your feedback was submitted.",
+    feedbackError: "Feedback submission failed.",
     queueWait: "Loading moderator review queue...",
-    noQueue: "No pending feedback items."
+    noQueue: "No pending feedback items.",
+    enterKey: "Enter the moderator key first.",
+    analyzeFirst: "Please analyze an offer first.",
+    validOutcome: "Please select a valid feedback outcome.",
+    queueLoaded: "Review items loaded:",
+    requestError: "The request could not be completed.",
+    timeUnavailable: "Time unavailable",
+    feedbackId: "Feedback ID",
+    submission: "Submission",
+    outcomeLabel: "Outcome",
+    confidenceLabel: "Confidence"
   },
 
   hi: {
@@ -102,9 +123,9 @@ const translations = {
     low: "कम",
     alerts: "गंभीर सुरक्षा चेतावनियाँ",
     warnings: "चेतावनियाँ",
-    positives: "सकारात्मक संकेत",
+    positives: "तकनीकी संकेत",
     truthMap: "प्रस्ताव सत्यापन मानचित्र",
-    manual: "मैन्युअल जाँच",
+    manual: "मैन्युअल सत्यापन जाँच",
     actions: "अगले सुरक्षित कदम",
     noInfo: "कोई जानकारी उपलब्ध नहीं है।",
     noWarnings: "कोई चेतावनी संकेत नहीं मिला।",
@@ -116,51 +137,73 @@ const translations = {
     riskLow: "कुछ स्वचालित जोखिम संकेत मिले हैं। इसका अर्थ यह नहीं कि नौकरी सुरक्षित या असली है।",
     riskUnknown: "प्रस्ताव की पूरी पुष्टि नहीं हो सकी। मैन्युअल जाँच पूरी करें।",
     alertCredential: "संदेश में OTP, PIN, CVV या बैंकिंग जानकारी माँगी गई प्रतीत होती है। ये जानकारी कभी साझा न करें।",
-    alertFee: "पहले से भुगतान या रजिस्ट्रेशन फीस माँगने का संकेत मिला है।",
+    alertFee: "पहले से भुगतान या रजिस्ट्रेशन फीस माँगने का संकेत मिला है। स्वतंत्र पुष्टि से पहले भुगतान न करें।",
     warningDomain: "रिक्रूटर के ईमेल का डोमेन कंपनी की वेबसाइट के डोमेन से अलग है।",
-    warningFallback: "गंभीर सुरक्षा चेतावनी मिली है।",
+    warningCredential: "OTP, PIN, CVV या बैंकिंग जानकारी माँगने का संकेत मिला है।",
+    warningFee: "अग्रिम भुगतान या रजिस्ट्रेशन फीस माँगने का संकेत मिला है।",
+    warningFallback: "सुरक्षा संबंधी चेतावनी मिली है।",
+    statusVerified: "सत्यापित",
+    statusUnverified: "सत्यापित नहीं",
+    statusUnavailable: "उपलब्ध नहीं",
+    statusMismatch: "मेल नहीं खाता",
+    testDomain: "example.com केवल उदाहरण और परीक्षण के लिए reserved domain है। यह किसी वास्तविक कंपनी की पहचान या वैधता प्रमाणित नहीं करता।",
     retryError: "दोबारा जाँच करने के लिए पिछला अनुरोध उपलब्ध नहीं है।",
     consentError: "जाँच से पहले सहमति वाले बॉक्स पर टिक करें।",
     inputError: "कृपया नौकरी का विवरण, कंपनी की वेबसाइट या रिक्रूटर का ईमेल भरें।",
     feedbackWait: "प्रतिक्रिया मानव समीक्षा के लिए भेजी जा रही है...",
     feedbackSuccess: "धन्यवाद। आपकी प्रतिक्रिया भेज दी गई है।",
+    feedbackError: "प्रतिक्रिया भेजने में समस्या हुई।",
     queueWait: "मॉडरेटर समीक्षा सूची लोड हो रही है...",
-    noQueue: "कोई लंबित प्रतिक्रिया उपलब्ध नहीं है।"
+    noQueue: "कोई लंबित प्रतिक्रिया उपलब्ध नहीं है।",
+    enterKey: "पहले मॉडरेटर कुंजी दर्ज करें।",
+    analyzeFirst: "पहले किसी नौकरी के प्रस्ताव की जाँच करें।",
+    validOutcome: "कृपया सही प्रतिक्रिया विकल्प चुनें।",
+    queueLoaded: "समीक्षा आइटम लोड हुए:",
+    requestError: "अनुरोध पूरा नहीं हो सका।",
+    timeUnavailable: "समय उपलब्ध नहीं",
+    feedbackId: "प्रतिक्रिया ID",
+    submission: "सबमिशन",
+    outcomeLabel: "परिणाम",
+    confidenceLabel: "विश्वास स्तर"
   }
 };
 
-function lang() {
+function language() {
   return $("lang")?.value === "hi" ? "hi" : "en";
 }
 
-function tr(key) {
-  return translations[lang()][key] || translations.en[key] || key;
+function t(key) {
+  return I18N[language()][key] ?? I18N.en[key] ?? key;
 }
 
 function setText(id, value) {
-  const element = $(id);
-  if (element) element.textContent = String(value ?? "");
+  const el = $(id);
+  if (el) el.textContent = String(value ?? "");
 }
 
-function showStatus(id, message, isError = false) {
-  const element = $(id);
-  if (!element) return;
+function showStatus(id, message, error = false) {
+  const el = $(id);
+  if (!el) return;
 
-  element.textContent = String(message ?? "");
-  element.style.color = isError ? "#dc2626" : "";
-  element.setAttribute("role", "status");
-  element.setAttribute("aria-live", "polite");
+  el.textContent = String(message ?? "");
+  el.style.color = error ? "#dc2626" : "";
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
 }
 
-function addItem(container, value) {
+function addListItem(container, value) {
   if (!container) return;
 
-  const item = document.createElement("li");
-  item.textContent = String(value ?? "");
-  container.appendChild(item);
+  const li = document.createElement("li");
+  li.textContent = String(value ?? "");
+  container.appendChild(li);
 }
 
-function formatApiError(data, status) {
+function clearElement(id) {
+  $(id)?.replaceChildren();
+}
+
+function getErrorMessage(data, status) {
   const detail = data?.detail ?? data?.message ?? data?.error;
 
   if (typeof detail === "string") return detail;
@@ -169,100 +212,193 @@ function formatApiError(data, status) {
     return detail.map(item => {
       const field = Array.isArray(item?.loc)
         ? item.loc.join(".") : "Input";
+
       return `${field}: ${item?.msg || "Invalid value"}`;
     }).join("; ");
   }
 
-  return `Request failed (${status})`;
+  return `${t("requestError")} (${status})`;
 }
 
-async function postJSON(url, payload, headers = {}) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers
-    },
-    body: JSON.stringify(payload)
-  });
-
+async function requestJSON(url, options = {}) {
+  const response = await fetch(url, options);
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(formatApiError(data, response.status));
+    throw new Error(getErrorMessage(data, response.status));
   }
 
   return data;
 }
 
-/* ---------- Translation helpers ---------- */
-
-function riskLabel(level) {
-  const value = String(level || "").toLowerCase();
-
-  if (value === "critical") return tr("critical");
-  if (value === "high") return tr("high");
-  if (value === "medium") return tr("medium");
-  if (value === "low") return tr("low");
-
-  return tr("unavailable");
+async function postJSON(url, payload) {
+  return requestJSON(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(payload)
+  });
 }
 
-function translateAlert(alert) {
-  const code = String(alert.code || "").toUpperCase();
+/* ---------- Translation helpers ---------- */
 
-  if (code === "CREDENTIAL_REQUEST") {
-    return tr("alertCredential");
-  }
+function translateRisk(level) {
+  const key = String(level || "").toLowerCase();
 
-  if (code === "ADVANCE_FEE_DEMAND") {
-    return tr("alertFee");
-  }
+  if (key === "critical") return t("critical");
+  if (key === "high") return t("high");
+  if (key === "medium") return t("medium");
+  if (key === "low") return t("low");
 
-  return alert.detail || alert.code || tr("warningFallback");
+  return t("unavailable");
 }
 
 function translateStatus(status) {
   const value = String(status || "").toUpperCase();
 
-  const statuses = {
-    VERIFIED: "सत्यापित",
-    UNVERIFIED: "सत्यापित नहीं",
-    UNAVAILABLE: "उपलब्ध नहीं",
-    MISMATCH: "मेल नहीं खाता"
+  const map = {
+    VERIFIED: "statusVerified",
+    UNVERIFIED: "statusUnverified",
+    UNAVAILABLE: "statusUnavailable",
+    MISMATCH: "statusMismatch"
   };
 
-  return lang() === "hi"
-    ? (statuses[value] || value)
-    : value;
+  return map[value] ? t(map[value]) : value;
 }
 
-function getRiskMessage(level) {
-  const risk = String(level || "").toLowerCase();
+function translateAlert(alert) {
+  const code = String(alert?.code || "").toUpperCase();
 
-  if (risk === "critical") return tr("riskCritical");
-  if (risk === "high") return tr("riskHigh");
-  if (risk === "medium") return tr("riskMedium");
-  if (risk === "low") return tr("riskLow");
+  if (code === "CREDENTIAL_REQUEST") {
+    return t("alertCredential");
+  }
 
-  return tr("riskUnknown");
+  if (code === "ADVANCE_FEE_DEMAND") {
+    return t("alertFee");
+  }
+
+  return alert?.detail || alert?.code || t("warningFallback");
 }
 
-/* ---------- Result lists ---------- */
+function translateWarning(item) {
+  const signal = String(
+    item?.signal || item?.code || ""
+  ).toUpperCase();
 
-function renderList(id, items, formatter, emptyMessage) {
+  const basis = String(item?.basis || item?.detail || "");
+
+  if (signal === "CREDENTIAL_REQUEST") {
+    return t("warningCredential");
+  }
+
+  if (signal === "ADVANCE_FEE_DEMAND") {
+    return t("warningFee");
+  }
+
+  if (basis.toLowerCase().includes("domain differs")) {
+    return t("warningDomain");
+  }
+
+  if (basis.toLowerCase().includes("otp") ||
+      basis.toLowerCase().includes("upi pin")) {
+    return t("warningCredential");
+  }
+
+  if (basis.toLowerCase().includes("registration fee") ||
+      basis.toLowerCase().includes("advance payment")) {
+    return t("warningFee");
+  }
+
+  return language() === "hi"
+    ? `${signal || "चेतावनी"}: ${basis || t("warningFallback")}`
+    : `${signal || "Warning"} — ${basis}`;
+}
+
+function translateKnownText(value) {
+  const original = String(value ?? "");
+  const lower = original.toLowerCase();
+
+  if (language() !== "hi") return original;
+
+  if (lower.includes("example.com")) {
+    return t("testDomain");
+  }
+
+  if (lower.includes("otp") ||
+      lower.includes("upi pin") ||
+      lower.includes("cvv") ||
+      lower.includes("banking credentials")) {
+    return t("alertCredential");
+  }
+
+  if (lower.includes("registration fee") ||
+      lower.includes("upfront payment") ||
+      lower.includes("advance payment")) {
+    return t("alertFee");
+  }
+
+  if (lower.includes("domain differs")) {
+    return t("warningDomain");
+  }
+
+  if (lower.includes("never pay") ||
+      lower.includes("never share")) {
+    return "कभी भी अग्रिम भुगतान न करें और OTP, UPI PIN, CVV या बैंकिंग पासवर्ड साझा न करें।";
+  }
+
+  return original;
+}
+
+function riskGuidance(level) {
+  const key = String(level || "").toLowerCase();
+
+  if (key === "critical") return t("riskCritical");
+  if (key === "high") return t("riskHigh");
+  if (key === "medium") return t("riskMedium");
+  if (key === "low") return t("riskLow");
+
+  return t("riskUnknown");
+}
+
+function formatDate(value) {
+  if (!value) return t("timeUnavailable");
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+
+  return new Intl.DateTimeFormat(
+    language() === "hi" ? "hi-IN" : "en-IN",
+    {
+      dateStyle: "medium",
+      timeStyle: "medium",
+      timeZone: "Asia/Kolkata"
+    }
+  ).format(date);
+}
+
+/* ---------- List rendering ---------- */
+
+function renderList(id, items, formatter, emptyText) {
   const element = $(id);
   if (!element) return;
 
   element.replaceChildren();
 
   if (!Array.isArray(items) || items.length === 0) {
-    addItem(element, emptyMessage || tr("noInfo"));
+    addListItem(element, emptyText || t("noInfo"));
     return;
   }
 
   items.forEach(item => {
-    addItem(element, formatter ? formatter(item) : item);
+    const value = formatter
+      ? formatter(item)
+      : translateKnownText(item);
+
+    addListItem(element, value);
   });
 }
 
@@ -273,7 +409,7 @@ function renderTruthMap(items) {
   element.replaceChildren();
 
   if (!Array.isArray(items) || items.length === 0) {
-    addItem(element, tr("noInfo"));
+    addListItem(element, t("noInfo"));
     return;
   }
 
@@ -281,148 +417,165 @@ function renderTruthMap(items) {
     const li = document.createElement("li");
 
     const heading = document.createElement("strong");
-    heading.textContent = String(
-      item.node || "Verification check"
+    heading.textContent = translateKnownText(
+      item?.node || "Verification check"
     );
 
     const detail = document.createElement("p");
-    detail.textContent =
-      `${translateStatus(item.status)} — ${item.note || ""}`;
+    const status = translateStatus(item?.status);
+    const note = translateKnownText(item?.note || "");
+
+    detail.textContent = note
+      ? `${status} — ${note}`
+      : status;
 
     li.append(heading, detail);
     element.appendChild(li);
   });
 }
 
-/* ---------- Render analysis ---------- */
+/* ---------- Critical alert rendering ---------- */
 
-function renderAnalysis(data, shouldScroll = true) {
-  lastAnalysisData = data;
-  currentSubmissionId = data.submission_id || null;
+function renderCriticalAlerts(alerts) {
+  const box = $("criticalBox");
+  if (!box) return;
+
+  box.replaceChildren();
+
+  if (!Array.isArray(alerts) || alerts.length === 0) {
+    box.classList.add("hidden");
+    return;
+  }
+
+  const heading = document.createElement("strong");
+  heading.textContent = t("alerts");
+  box.appendChild(heading);
+
+  alerts.forEach(alert => {
+    addListItem(box, translateAlert(alert));
+  });
+
+  box.classList.remove("hidden");
+}
+
+/* ---------- Warnings ---------- */
+
+function combineWarnings(data) {
+  const warnings = Array.isArray(data?.warnings)
+    ? [...data.warnings] : [];
+
+  const alerts = Array.isArray(data?.critical_alerts)
+    ? data.critical_alerts : [];
+
+  alerts.forEach(alert => {
+    const code = String(alert?.code || "").toUpperCase();
+
+    const alreadyExists = warnings.some(item => {
+      const existing = String(
+        item?.signal || item?.code || ""
+      ).toUpperCase();
+
+      return existing === code;
+    });
+
+    if (!alreadyExists) {
+      warnings.push({
+        signal: code,
+        basis: alert?.detail || ""
+      });
+    }
+  });
+
+  return warnings;
+}
+
+/* ---------- Analysis rendering ---------- */
+
+function renderAnalysis(data, scroll = true) {
+  state.lastAnalysis = data;
+  state.submissionId = data.submission_id || null;
 
   const section = $("resultSection");
 
   if (section) {
-    section.classList.remove("hidden");
     section.hidden = false;
+    section.classList.remove("hidden");
   }
 
-  const riskLevel = data.risk_level || "UNVERIFIED";
+  const level = data.risk_level || "UNVERIFIED";
   const score = Number(data.heuristic_risk_score);
 
   setText(
     "metaLine",
     data.checked_at
-      ? `${tr("checked")}: ${data.checked_at}`
-      : tr("completed")
+      ? `${t("checked")}: ${formatDate(data.checked_at)}`
+      : t("completed")
   );
 
-  setText("riskBadge", riskLabel(riskLevel));
+  setText("riskBadge", translateRisk(level));
 
   setText(
     "scoreText",
     Number.isFinite(score)
-      ? `${tr("score")}: ${score}/100`
-      : `${tr("score")}: ${tr("unavailable")}`
+      ? `${t("score")}: ${score}/100`
+      : `${t("score")}: ${t("unavailable")}`
   );
 
   setText(
     "explanationText",
-    data.explanation || tr("noExplanation")
+    translateKnownText(data.explanation || t("noExplanation"))
   );
 
   setText(
     "scoreDisclaimer",
-    data.score_disclaimer || tr("disclaimer")
+    language() === "hi"
+      ? t("disclaimer")
+      : (data.score_disclaimer || t("disclaimer"))
   );
 
-  /* Critical alerts */
+  renderCriticalAlerts(data.critical_alerts);
 
-  const criticalBox = $("criticalBox");
-
-  const alerts = Array.isArray(data.critical_alerts)
-    ? data.critical_alerts : [];
-
-  if (criticalBox) {
-    criticalBox.replaceChildren();
-
-    if (alerts.length > 0) {
-      const heading = document.createElement("strong");
-      heading.textContent = tr("alerts");
-      criticalBox.appendChild(heading);
-
-      alerts.forEach(alert => {
-        addItem(criticalBox, translateAlert(alert));
-      });
-
-      criticalBox.classList.remove("hidden");
-    } else {
-      criticalBox.classList.add("hidden");
-    }
-  }
-
-  /* Warnings: ensure critical alerts are not hidden */
-
-  const warnings = Array.isArray(data.warnings)
-    ? [...data.warnings] : [];
-
-  const warningCodes = warnings.map(item =>
-    String(item?.signal || item?.code || "").toUpperCase()
-  );
-
-  alerts.forEach(alert => {
-    const code = String(alert.code || "").toUpperCase();
-
-    if (!warningCodes.includes(code)) {
-      warnings.push({
-        signal: code || "Critical alert",
-        basis: translateAlert(alert)
-      });
-    }
-  });
+  const warnings = combineWarnings(data);
 
   renderList(
     "warningsList",
     warnings,
-    item => {
-      const signal = item.signal || item.code || "Warning";
-      const basis = item.basis || item.detail || "";
-
-      if (lang() === "hi") {
-        return `${signal}: ${basis}`;
-      }
-
-      return `${signal} — ${basis}`;
-    },
-    tr("noWarnings")
+    translateWarning,
+    t("noWarnings")
   );
 
   renderList(
     "positivesList",
-    data.positive_signals
+    data.positive_signals,
+    translateKnownText,
+    t("noInfo")
   );
 
   renderTruthMap(data.offer_truth_map);
 
   renderList(
     "manualList",
-    data.unverified_manual_checks
+    data.unverified_manual_checks,
+    translateKnownText,
+    t("noInfo")
   );
 
   renderList(
     "actionsList",
-    data.next_actions
+    data.next_actions,
+    translateKnownText,
+    t("noInfo")
   );
 
-  setText("riskGuidance", getRiskMessage(riskLevel));
+  setText("riskGuidance", riskGuidance(level));
 
   const feedbackForm = $("feedbackForm");
 
   if (feedbackForm) {
-    feedbackForm.hidden = !currentSubmissionId;
+    feedbackForm.hidden = !state.submissionId;
   }
 
-  if (shouldScroll) {
+  if (scroll) {
     section?.scrollIntoView({
       behavior: "smooth",
       block: "start"
@@ -430,39 +583,67 @@ function renderAnalysis(data, shouldScroll = true) {
   }
 }
 
-/* ---------- Analyze API ---------- */
+/* ---------- Form validation ---------- */
+
+function getAnalysisPayload() {
+  return {
+    company_url: $("companyUrl")?.value.trim() || "",
+    recruiter_email: $("recruiterEmail")?.value.trim() || "",
+    job_text: $("jobText")?.value.trim() || "",
+    language: language(),
+    consent_accepted: $("consentBox")?.checked === true
+  };
+}
+
+function validatePayload(payload) {
+  if (
+    !payload.company_url &&
+    !payload.recruiter_email &&
+    !payload.job_text
+  ) {
+    showStatus("statusMsg", t("inputError"), true);
+    return false;
+  }
+
+  if (!payload.consent_accepted) {
+    showStatus("statusMsg", t("consentError"), true);
+    return false;
+  }
+
+  return true;
+}
+
+/* ---------- Analysis API ---------- */
 
 async function analyzeOffer(payload) {
-  if (isAnalyzing) return;
+  if (state.analyzing) return;
 
-  isAnalyzing = true;
+  state.analyzing = true;
 
   const button = $("analyzeBtn");
   if (button) button.disabled = true;
 
-  showStatus("statusMsg", tr("analyzing"));
+  showStatus("statusMsg", t("analyzing"));
 
   try {
     const data = await postJSON("/api/analyze", payload);
 
     if (!data || !data.submission_id) {
-      throw new Error(
-        "The server returned an incomplete analysis result."
-      );
+      throw new Error(t("requestError"));
     }
 
     renderAnalysis(data);
 
-    showStatus("statusMsg", tr("completed"));
+    showStatus("statusMsg", t("completed"));
 
   } catch (error) {
     showStatus(
       "statusMsg",
-      error?.message || "Analysis failed. Please try again.",
+      error?.message || t("requestError"),
       true
     );
   } finally {
-    isAnalyzing = false;
+    state.analyzing = false;
     if (button) button.disabled = false;
   }
 }
@@ -472,31 +653,13 @@ async function analyzeOffer(payload) {
 $("analyzeForm")?.addEventListener("submit", async event => {
   event.preventDefault();
 
-  const payload = {
-    company_url: $("companyUrl")?.value.trim() || "",
-    recruiter_email: $("recruiterEmail")?.value.trim() || "",
-    job_text: $("jobText")?.value.trim() || "",
-    language: lang(),
-    consent_accepted: $("consentBox")?.checked === true
-  };
+  const payload = getAnalysisPayload();
 
-  if (
-    !payload.job_text &&
-    !payload.company_url &&
-    !payload.recruiter_email
-  ) {
-    showStatus("statusMsg", tr("inputError"), true);
-    return;
-  }
+  if (!validatePayload(payload)) return;
 
-  if (!payload.consent_accepted) {
-    showStatus("statusMsg", tr("consentError"), true);
-    return;
-  }
-
-  lastPayload = { ...payload };
-  currentSubmissionId = null;
-  lastAnalysisData = null;
+  state.lastPayload = { ...payload };
+  state.lastAnalysis = null;
+  state.submissionId = null;
 
   if ($("feedbackForm")) {
     $("feedbackForm").hidden = true;
@@ -504,6 +667,7 @@ $("analyzeForm")?.addEventListener("submit", async event => {
 
   if ($("resultSection")) {
     $("resultSection").classList.add("hidden");
+    $("resultSection").hidden = true;
   }
 
   await analyzeOffer(payload);
@@ -512,12 +676,12 @@ $("analyzeForm")?.addEventListener("submit", async event => {
 /* ---------- Retry ---------- */
 
 $("retryBtn")?.addEventListener("click", async () => {
-  if (!lastPayload) {
-    showStatus("statusMsg", tr("retryError"), true);
+  if (!state.lastPayload) {
+    showStatus("statusMsg", t("retryError"), true);
     return;
   }
 
-  await analyzeOffer({ ...lastPayload });
+  await analyzeOffer({ ...state.lastPayload });
 });
 
 /* ---------- Feedback ---------- */
@@ -525,59 +689,59 @@ $("retryBtn")?.addEventListener("click", async () => {
 $("feedbackForm")?.addEventListener("submit", async event => {
   event.preventDefault();
 
-  if (isSubmittingFeedback) return;
+  if (state.submittingFeedback) return;
 
-  if (!currentSubmissionId) {
-    showStatus("fbStatus", "Please analyze an offer first.", true);
+  if (!state.submissionId) {
+    showStatus("fbStatus", t("analyzeFirst"), true);
     return;
   }
 
   const payload = {
-    submission_id: currentSubmissionId,
+    submission_id: state.submissionId,
     outcome: $("fbOutcome")?.value || "",
     confidence: $("fbConfidence")?.value || "medium",
     notes: $("fbNotes")?.value.trim() || ""
   };
 
-  const allowedOutcomes = [
+  const validOutcomes = [
     "confirmed_suspicious",
     "false_alarm",
     "verified_genuine",
     "unknown"
   ];
 
-  if (!allowedOutcomes.includes(payload.outcome)) {
-    showStatus("fbStatus", "Please select a valid feedback outcome.", true);
+  if (!validOutcomes.includes(payload.outcome)) {
+    showStatus("fbStatus", t("validOutcome"), true);
     return;
   }
 
-  isSubmittingFeedback = true;
+  state.submittingFeedback = true;
 
   const button = $("fbBtn");
   if (button) button.disabled = true;
 
-  showStatus("fbStatus", tr("feedbackWait"));
+  showStatus("fbStatus", t("feedbackWait"));
 
   try {
     const result = await postJSON("/api/feedback", payload);
+     const message = result.moderation_status
+      ? `${t("feedbackSuccess")} (${result.moderation_status})`
+      : t("feedbackSuccess");
 
-    showStatus(
-      "fbStatus",
-      result.moderation_status
-        ? `Feedback submitted. Review status: ${result.moderation_status}`
-        : tr("feedbackSuccess")
-    );
+    showStatus("fbStatus", message);
 
-    if ($("fbNotes")) $("fbNotes").value = "";
+    if ($("fbNotes")) {
+      $("fbNotes").value = "";
+    }
 
   } catch (error) {
     showStatus(
       "fbStatus",
-      error?.message || "Feedback submission failed.",
+      error?.message || t("feedbackError"),
       true
     );
   } finally {
-    isSubmittingFeedback = false;
+    state.submittingFeedback = false;
     if (button) button.disabled = false;
   }
 });
@@ -585,80 +749,77 @@ $("feedbackForm")?.addEventListener("submit", async event => {
 /* ---------- Moderator queue ---------- */
 
 $("loadQueueBtn")?.addEventListener("click", async () => {
+  if (state.loadingQueue) return;
+
   const key = $("modKey")?.value.trim() || "";
 
   if (!key) {
-    showStatus("fbStatus", "Enter the moderator key first.", true);
+    showStatus("fbStatus", t("enterKey"), true);
     return;
   }
+
+  state.loadingQueue = true;
 
   const button = $("loadQueueBtn");
   if (button) button.disabled = true;
 
-  showStatus("fbStatus", tr("queueWait"));
-
-  try {
-    const response = await fetch(
+  showStatus("fbStatus", t("queueWait"));
+   try {
+    const data = await requestJSON(
       "/api/moderation/queue?status=pending_human_review",
       {
         method: "GET",
-        headers: { "X-Moderator-Key": key }
+        headers: {
+          "X-Moderator-Key": key
+        }
       }
     );
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(formatApiError(data, response.status));
-    }
 
     const queue = $("queueList");
 
     if (queue) {
       queue.replaceChildren();
 
-      const items = Array.isArray(data.items) ? data.items : [];
+      const items = Array.isArray(data.items)
+        ? data.items : [];
 
       items.forEach(item => {
         const li = document.createElement("li");
 
         li.textContent = [
-          `Feedback ID: ${item.id || "Unavailable"}`,
-          `Submission: ${item.submission_id || "Unavailable"}`,
-          `Outcome: ${item.outcome || "Unknown"}`,
-          `Confidence: ${item.confidence || "Unknown"}`
+          `${t("feedbackId")}: ${item.id || t("unavailable")}`,
+          `${t("submission")}: ${item.submission_id || t("unavailable")}`,
+          `${t("outcomeLabel")}: ${item.outcome || t("unavailable")}`,
+          `${t("confidenceLabel")}: ${item.confidence || t("unavailable")}`
         ].join(" | ");
 
         queue.appendChild(li);
       });
 
       if (items.length === 0) {
-        addItem(queue, tr("noQueue"));
+        addListItem(queue, t("noQueue"));
       }
     }
 
-    showStatus(
-      "fbStatus",
-      `Loaded ${data.count ?? data.items?.length ?? 0} review items.`
-    );
+    const count = data.count ?? data.items?.length ?? 0;
+
+    showStatus("fbStatus", `${t("queueLoaded")} ${count}`);
 
   } catch (error) {
     showStatus(
       "fbStatus",
-      error?.message || "Could not load review queue.",
+      error?.message || t("requestError"),
       true
     );
   } finally {
+    state.loadingQueue = false;
     if (button) button.disabled = false;
   }
 });
 
-/* ---------- Language switching ---------- */
+/* ---------- Static interface translation ---------- */
 
 function updateLanguage() {
-  const language = lang();
-  const t = translations[language];
-
   const ids = {
     t_title: "title",
     t_tagline: "tagline",
@@ -677,31 +838,30 @@ function updateLanguage() {
     fbBtn: "send",
     t_mod_h: "moderator",
     t_mod_key_l: "key",
-    loadQueueBtn: "queue"
+    loadQueueBtn: "queue",
+    t_warnings_h: "warnings",
+    t_positives_h: "positives",
+    t_map_h: "truthMap",
+    t_manual_h: "manual",
+    t_actions_h: "actions"
   };
+
+  const dictionary = I18N[language()];
 
   Object.entries(ids).forEach(([id, key]) => {
     const element = $(id);
     if (!element) return;
 
-    if (
-      element.tagName === "INPUT" ||
-      element.tagName === "TEXTAREA"
-    ) return;
-
-    element.textContent = t[key];
+    element.textContent = dictionary[key];
   });
 
-  /* Refresh existing analysis in selected language */
-
-  if (lastAnalysisData) {
-    renderAnalysis(lastAnalysisData, false);
+  if (state.lastAnalysis) {
+    renderAnalysis(state.lastAnalysis, false);
   }
 }
 
-$("lang")?.addEventListener("change", updateLanguage);
-
 /* ---------- Initialisation ---------- */
+$("lang")?.addEventListener("change", updateLanguage);
 
 document.addEventListener("DOMContentLoaded", () => {
   updateLanguage();
@@ -710,7 +870,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("feedbackForm").hidden = true;
   }
 
-  console.log("Naukri Suraksha AI frontend v3 initialized.");
+  console.log("Naukri Suraksha AI frontend v4 initialized.");
 });
 
 if (document.readyState !== "loading") {
