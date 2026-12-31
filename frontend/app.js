@@ -27,6 +27,7 @@ const translations = {
     key: "Moderator key",
     queue: "Load review queue"
   },
+
   hi: {
     title: "नौकरी सुरक्षा AI",
     tagline: "भरोसा करने से पहले नौकरी के जोखिम समझें।",
@@ -57,12 +58,14 @@ function setText(id, value) {
 function showStatus(id, message, isError = false) {
   const el = $(id);
   if (!el) return;
-  el.textContent = message;
+
+  el.textContent = String(message ?? "");
   el.style.color = isError ? "#dc2626" : "";
 }
 
 function addItem(container, value) {
   if (!container) return;
+
   const li = document.createElement("li");
   li.textContent = String(value ?? "");
   container.appendChild(li);
@@ -71,6 +74,7 @@ function addItem(container, value) {
 function renderList(id, items, formatter) {
   const el = $(id);
   if (!el) return;
+
   el.replaceChildren();
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -78,12 +82,15 @@ function renderList(id, items, formatter) {
     return;
   }
 
-  items.forEach(item => addItem(el, formatter ? formatter(item) : item));
+  items.forEach(item => {
+    addItem(el, formatter ? formatter(item) : item);
+  });
 }
 
 function renderTruthMap(items) {
   const el = $("truthMap");
   if (!el) return;
+
   el.replaceChildren();
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -93,14 +100,60 @@ function renderTruthMap(items) {
 
   items.forEach(item => {
     const li = document.createElement("li");
+
     const name = document.createElement("strong");
     name.textContent = item.node || "Verification";
+
     const detail = document.createElement("p");
     detail.textContent =
       `${item.status || "Unknown"} — ${item.note || ""}`;
+
     li.append(name, detail);
     el.appendChild(li);
   });
+}
+
+/* Convert API errors into readable messages.
+   Prevents JavaScript from displaying [object Object]. */
+function formatApiError(data, status) {
+  const fallback = `Request failed (${status})`;
+
+  if (!data || typeof data !== "object") {
+    return fallback;
+  }
+
+  const detail = data.detail ?? data.message ?? data.error;
+
+  if (typeof detail === "string") {
+    return detail;
+  }
+
+  if (Array.isArray(detail)) {
+    return detail.map(item => {
+      if (typeof item === "string") return item;
+
+      const field = Array.isArray(item?.loc)
+        ? item.loc.join(".")
+        : "Input";
+
+      return `${field}: ${item?.msg || JSON.stringify(item)}`;
+    }).join("; ");
+  }
+
+  if (detail && typeof detail === "object") {
+    return Object.entries(detail)
+      .map(([key, value]) => {
+        const readableValue =
+          typeof value === "string"
+            ? value
+            : JSON.stringify(value);
+
+        return `${key}: ${readableValue}`;
+      })
+      .join("; ");
+  }
+
+  return fallback;
 }
 
 function renderAnalysis(data) {
@@ -109,53 +162,80 @@ function renderAnalysis(data) {
   const section = $("resultSection");
   if (section) section.classList.remove("hidden");
 
-  setText("metaLine", data.checked_at
-    ? `Checked at: ${data.checked_at}`
-    : "Analysis completed");
+  setText(
+    "metaLine",
+    data.checked_at
+      ? `Checked at: ${data.checked_at}`
+      : "Analysis completed"
+  );
 
   setText("riskBadge", data.risk_level || "UNVERIFIED");
-  setText("scoreText",
+
+  setText(
+    "scoreText",
     `Heuristic risk score: ${data.heuristic_risk_score ?? "N/A"}/100`
   );
-  setText("explanationText", data.explanation || "No explanation available.");
-  setText("scoreDisclaimer",
+
+  setText(
+    "explanationText",
+    data.explanation || "No explanation available."
+  );
+
+  setText(
+    "scoreDisclaimer",
     data.score_disclaimer ||
-    "This is a heuristic score, not a probability or guarantee."
+      "This is a heuristic score, not a probability or guarantee."
   );
 
   const critical = $("criticalBox");
+
   if (critical) {
     critical.replaceChildren();
+
     const alerts = data.critical_alerts || [];
+
     if (alerts.length) {
       alerts.forEach(alert => {
-        addItem(critical,
+        addItem(
+          critical,
           `${alert.code || "Alert"}: ${alert.detail || ""}`
         );
       });
+
       critical.classList.remove("hidden");
     } else {
       critical.classList.add("hidden");
     }
   }
 
-  renderList("warningsList", data.warnings, item =>
-    `${item.signal || "Warning"} — ${item.basis || ""}`
+  renderList(
+    "warningsList",
+    data.warnings,
+    item => `${item.signal || "Warning"} — ${item.basis || ""}`
   );
 
   renderList("positivesList", data.positive_signals);
+
   renderTruthMap(data.offer_truth_map);
-  renderList("manualList", data.unverified_manual_checks);
+
+  renderList(
+    "manualList",
+    data.unverified_manual_checks
+  );
+
   renderList("actionsList", data.next_actions);
 
   if ($("feedbackForm")) {
     $("feedbackForm").hidden = !currentSubmissionId;
   }
 
-  section?.scrollIntoView({ behavior: "smooth", block: "start" });
+  section?.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
 }
 
-
+/* Common JSON request handler */
 async function postJSON(url, payload, headers = {}) {
   const response = await fetch(url, {
     method: "POST",
@@ -169,45 +249,49 @@ async function postJSON(url, payload, headers = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-
-    if (Array.isArray(data.detail)) {
-      message = data.detail.map(error => {
-        const field = Array.isArray(error.loc)
-          ? error.loc.join(".")
-          : "input";
-        return `${field}: ${error.msg || "Invalid value"}`;
-      }).join("; ");
-    } else if (typeof data.detail === "string") {
-      message = data.detail;
-    } else if (typeof data.message === "string") {
-      message = data.message;
-    }
-
-    throw new Error(message);
+    throw new Error(formatApiError(data, response.status));
   }
 
   return data;
 }
 
-
+/* Job offer analysis */
 async function analyzeOffer(payload) {
   const button = $("analyzeBtn");
+
   if (button) button.disabled = true;
 
-  showStatus("statusMsg", "Analyzing your job offer...");
+  showStatus(
+    "statusMsg",
+    "Analyzing your job offer..."
+  );
 
   try {
-    const data = await postJSON("/api/analyze", payload);
+    const data = await postJSON(
+      "/api/analyze",
+      payload
+    );
+
     renderAnalysis(data);
-    showStatus("statusMsg", "Analysis completed successfully.");
+
+    showStatus(
+      "statusMsg",
+      "Analysis completed successfully."
+    );
+
   } catch (error) {
-    showStatus("statusMsg", error.message || "Analysis failed. Please try again.", true);
+    showStatus(
+      "statusMsg",
+      error?.message || "Analysis failed. Please try again.",
+      true
+    );
+
   } finally {
     if (button) button.disabled = false;
   }
 }
 
+/* Analyze form */
 $("analyzeForm")?.addEventListener("submit", async event => {
   event.preventDefault();
 
@@ -219,29 +303,50 @@ $("analyzeForm")?.addEventListener("submit", async event => {
     consent_accepted: $("consentBox")?.checked === true
   };
 
-  if (!payload.job_text && !payload.company_url && !payload.recruiter_email) {
-    showStatus("statusMsg", "Please enter job details before analyzing.", true);
+  if (
+    !payload.job_text &&
+    !payload.company_url &&
+    !payload.recruiter_email
+  ) {
+    showStatus(
+      "statusMsg",
+      "Please enter job details before analyzing.",
+      true
+    );
     return;
   }
 
   if (!payload.consent_accepted) {
-    showStatus("statusMsg", "Please accept the consent checkbox first.", true);
+    showStatus(
+      "statusMsg",
+      "Please accept the consent checkbox first.",
+      true
+    );
     return;
   }
 
   lastPayload = payload;
+
   await analyzeOffer(payload);
 });
 
+/* Retry analysis */
 $("retryBtn")?.addEventListener("click", () => {
-  if (lastPayload) analyzeOffer(lastPayload);
+  if (lastPayload) {
+    analyzeOffer(lastPayload);
+  }
 });
 
+/* Feedback submission */
 $("feedbackForm")?.addEventListener("submit", async event => {
   event.preventDefault();
 
   if (!currentSubmissionId) {
-    showStatus("fbStatus", "Please analyze an offer first.", true);
+    showStatus(
+      "fbStatus",
+      "Please analyze an offer first.",
+      true
+    );
     return;
   }
 
@@ -253,50 +358,90 @@ $("feedbackForm")?.addEventListener("submit", async event => {
   };
 
   const button = $("fbBtn");
+
   if (button) button.disabled = true;
 
-  showStatus("fbStatus", "Submitting feedback...");
+  showStatus(
+    "fbStatus",
+    "Submitting feedback..."
+  );
 
   try {
-    await postJSON("/api/feedback", payload);
-    showStatus("fbStatus", "Thank you! Your feedback was submitted for human review.");
+    const result = await postJSON(
+      "/api/feedback",
+      payload
+    );
+
+    showStatus(
+      "fbStatus",
+      result.moderation_status
+        ? `Feedback submitted successfully. Status: ${result.moderation_status}`
+        : "Thank you! Your feedback was submitted for human review."
+    );
+
     $("fbNotes").value = "";
+
   } catch (error) {
-    showStatus("fbStatus", error.message || "Feedback submission failed.", true);
+    showStatus(
+      "fbStatus",
+      error?.message || "Feedback submission failed.",
+      true
+    );
+
   } finally {
     if (button) button.disabled = false;
   }
 });
 
+/* Moderator review queue */
 $("loadQueueBtn")?.addEventListener("click", async () => {
   const key = $("modKey")?.value.trim() || "";
+
   if (!key) {
-    showStatus("fbStatus", "Enter the moderator key first.", true);
+    showStatus(
+      "fbStatus",
+      "Enter the moderator key first.",
+      true
+    );
     return;
   }
 
   const button = $("loadQueueBtn");
+
   if (button) button.disabled = true;
 
   try {
     const response = await fetch(
       "/api/moderation/queue?status=pending_human_review",
-      { headers: { "X-Moderator-Key": key } }
+      {
+        headers: {
+          "X-Moderator-Key": key
+        }
+      }
     );
 
     const data = await response.json().catch(() => ({}));
+
     if (!response.ok) {
-      throw new Error(data.detail || `Request failed (${response.status})`);
+      throw new Error(
+        formatApiError(data, response.status)
+      );
     }
 
     const queue = $("queueList");
+
     if (queue) {
       queue.replaceChildren();
+
       (data.items || []).forEach(item => {
         const li = document.createElement("li");
+
         li.textContent =
-          `ID: ${item.id} | Submission: ${item.submission_id} | ` +
-          `Outcome: ${item.outcome} | Confidence: ${item.confidence}`;
+          `ID: ${item.id} | ` +
+          `Submission: ${item.submission_id} | ` +
+          `Outcome: ${item.outcome} | ` +
+          `Confidence: ${item.confidence}`;
+
         queue.appendChild(li);
       });
 
@@ -305,14 +450,24 @@ $("loadQueueBtn")?.addEventListener("click", async () => {
       }
     }
 
-    showStatus("fbStatus", `Loaded ${data.count ?? data.items?.length ?? 0} items.`);
+    showStatus(
+      "fbStatus",
+      `Loaded ${data.count ?? data.items?.length ?? 0} items.`
+    );
+
   } catch (error) {
-    showStatus("fbStatus", error.message || "Could not load review queue.", true);
+    showStatus(
+      "fbStatus",
+      error?.message || "Could not load review queue.",
+      true
+    );
+
   } finally {
     if (button) button.disabled = false;
   }
 });
 
+/* Language switching */
 function updateLanguage() {
   const language = $("lang")?.value || "en";
   const t = translations[language] || translations.en;
@@ -341,12 +496,20 @@ function updateLanguage() {
   Object.entries(ids).forEach(([id, key]) => {
     const el = $(id);
     if (!el) return;
-    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return;
+
+    if (
+      el.tagName === "INPUT" ||
+      el.tagName === "TEXTAREA"
+    ) {
+      return;
+    }
+
     el.textContent = t[key];
   });
 }
 
 $("lang")?.addEventListener("change", updateLanguage);
+
 updateLanguage();
 
 console.log("Naukri Suraksha AI frontend initialized.");
